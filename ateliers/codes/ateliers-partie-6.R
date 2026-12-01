@@ -26,6 +26,9 @@ p10 <- q[1] - p11
 p01 <- q[2] - p11
 p00 <- 1 - p10 - p01 - p11
 
+# validation
+sum(p00, p10, p01, p11)
+
 ## b)
 p00
 
@@ -38,7 +41,11 @@ prob <- (
 )
 prob
 
-## d)
+# attention, la question concerne B1 et B2. si on demandait
+# pour X1 et X2, il faudrait multiplier 'prob' par p11
+
+## d) Cov(U1, U2) = intégrale sur [0, 1] x [0, 1] de C(u, v) - uv
+#     on obtient theta * (intégrale sur [0, 1] de x(1 - x))^2 = theta * 6^-2
 CovB1B2 <- prod(b) * theta/36
 CovB1B2
 
@@ -56,7 +63,7 @@ CovX1X2 <- EspX1X2 - prod(EspX)
 CovX1X2
 
 ## g)
-VarX <- q * b^2 / 3 - EspX^2
+VarX <- q * b^2/3 - EspX^2
 VarS <- sum(VarX) + 2 * CovX1X2
 
 
@@ -151,6 +158,8 @@ prob.region(c(0.1, 0.2, 0.4), c(0.3, 0.7, 0.5))
 C.fgm(0.7, 0.7, 0.7) / C.fgm(1, 0.7, 0.7)
 
 ## e)
+# ici on exprime f_{U1, U2, U3}(u1, u2, u3) = A(u2, u3) + (1 - 2u1) B(u2, u3)
+# où A() est la densité marginale du couple (U2, U3), f_{U2, U3}(u2, u3)
 A <- function(u2, u3) 1 + th23 * (1 - 2 * u2) * (1 - 2 * u3)
 B <- function(u2, u3) (
     th12  * (1 - 2 * u2) +
@@ -158,6 +167,10 @@ B <- function(u2, u3) (
     th123 * (1 - 2 * u2) * (1 - 2 * u3)
 )
 
+# note: on obtient f_U1|{U2, U3}(u) = (A + (1 - 2u)B)/A = 1 + (1 - 2u)B/A
+#       on intègre F_U1|{U2, U3}(u) u + u * (1 - u) * B/A
+#       F1.cond = f_{U1, U2, U3}(u1, u2, u3)/f_{U2, U3}(u2, u3)
+#       qu'on exprime avec A et B pour simplifier
 F1.cond <- function(u1, u2, u3) u1 * (1 + (1 - u1) * B(u2, u3) / A(u2, u3))
 F1.cond(0.7, 0.7, 0.7)
 
@@ -378,3 +391,51 @@ TVaR.X2 <- mean(X2[S > VaR])
 
 c(Fs.1000 = Fs.1000, VaR = VaR, TVaR = TVaR,
   TVaR.X1 = TVaR.X1, TVaR.X2 = TVaR.X2)
+
+
+###
+### Question 17
+###
+
+rm(list = ls())
+
+lam <- 10; gam <- 5
+n <- 2^8; k <- 0:(n - 1)
+u <- 0.99
+
+Clayton <- function(u, v) (u^(-gam) + v^(-gam) - 1)^(-1/gam)
+Fm <- function(x) ppois(x, lam)
+
+fm1m2.f <- function(k1, k2) (
+    Clayton(Fm(k1), Fm(k2)) - Clayton(Fm(k1 - 1), Fm(k2)) -
+    Clayton(Fm(k1), Fm(k2 - 1)) + Clayton(Fm(k1 - 1), Fm(k2 - 1))
+)
+fm1m2 <- outer(k, k, fm1m2.f)
+
+## a)
+c(f56 = fm1m2[5 + 1, 6 + 1],
+  f77 = fm1m2[7 + 1, 7 + 1])
+
+## b)
+EspM1M2 <- sum(outer(k, k) * fm1m2)
+CovM1M2 <- EspM1M2 - lam^2
+CovM1M2
+
+## c)
+EspN <- 2 * lam
+VarN <- 2 * lam + 2 * CovM1M2
+c(EspN = EspN, VarN = VarN)
+
+## d)
+s <- 0:(2 * max(k))
+somme <- outer(k, k, '+')
+fn <- sapply(s, function(s) sum(fm1m2[somme == s]))
+
+c(p0 = fn[0 + 1], p10 = fn[10 + 1], p20 = fn[20 + 1])
+
+## e)
+VaR <- function(u) s[min(which(cumsum(fn) >= u))]
+VaR(u)
+
+TVaR <- function(u) sum(pmax(s - VaR(u), 0) * fn)/(1 - u) + VaR(u)
+TVaR(u)
